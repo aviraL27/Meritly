@@ -1,0 +1,1 @@
+import Judge from "@/components/judge";export const metadata={title:"Judge scorecard",robots:{index:false,follow:false}};export default async function Page({params}:{params:Promise<{id:string}>}){return <Judge id={(await params).id}/>}

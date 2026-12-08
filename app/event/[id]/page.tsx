@@ -1,0 +1,5 @@
+import {notFound} from "next/navigation";import {z} from "zod";import {db} from "@/lib/server";import type {Config} from "@/lib/domain";
+export const dynamic="force-dynamic";
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params;const e=await read(id);return {title:e.config.name,alternates:{canonical:"/event/"+id}}}
+async function read(id:string){if(!z.uuid().safeParse(id).success)notFound();const [e]=await db()`select config,winners from meritly.events where id=${id}`;if(!e)notFound();return e as {config:Config;winners:{winners:{theme:string;name:string}[]}|null}}
+export default async function Event({params}:{params:Promise<{id:string}>}){const {config,winners}=await read((await params).id);return <main className="workspace"><span className="eyebrow">Pitch program</span><h1>{config.name}</h1><p>{config.schedule}</p>{config.themes.map(theme=><section className="paper" key={theme}><h2>{theme}</h2>{winners&&<p className="notice">Winner · {winners.winners.find(w=>w.theme===theme)?.name}</p>}<ul>{config.teams.filter(t=>t.theme===theme).map(t=><li key={t.name}>{t.name} · {t.panel}</li>)}</ul></section>)}</main>}
