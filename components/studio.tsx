@@ -1,0 +1,9 @@
+"use client";
+import {useEffect,useState} from "react";import {api,message} from "@/lib/client";import Setup from "./setup";import Dashboard from "./dashboard";
+export default function Studio(){const [state,S]=useState("loading"),[events,V]=useState<{id:string;name:string}[]>([]),[id,I]=useState(""),[pw,P]=useState(""),[error,E]=useState("");
+ async function home(){try{V(await api("events"));S("home")}catch(e){S("login");if(message(e)!=="Organizer sign-in required")E(message(e))}}
+ useEffect(()=>{void home()},[]);
+ return <main className={state==="login"?"workspace narrow":"workspace"}><span className="eyebrow">Organizer studio</span><h1>{state==="login"?"Welcome back.":state==="setup"?"Create an event.":state==="dashboard"?"Judging desk.":"Your events."}</h1>{state==="loading"&&<p>Opening studio…</p>}{state==="login"&&<form className="paper" onSubmit={async e=>{e.preventDefault();try{await api("login",{password:pw});P("");E("");await home()}catch(x){E(message(x))}}}><label>Organizer password<input type="password" autoComplete="current-password" required value={pw} onChange={e=>P(e.target.value)}/></label><button>Sign in</button></form>}{error&&<p role="alert">{error}</p>}
+ {state==="home"&&<><div className="bar"><button onClick={()=>S("setup")}>Create event</button><button className="alt" onClick={async()=>{try{await api("logout");V([]);S("login")}catch(e){E(message(e))}}}>Sign out</button></div><div className="paper list">{events.length?events.map(ev=><button className="alt" key={ev.id} onClick={()=>{I(ev.id);S("dashboard")}}>{ev.name}</button>):<p>Your events will appear here.</p>}</div></>}
+ {["setup","dashboard"].includes(state)&&<button className="alt" onClick={home}>← All events</button>}
+ {state==="setup"&&<Setup created={id=>{I(id);S("dashboard")}}/>}{state==="dashboard"&&<Dashboard id={id}/>}</main>}
