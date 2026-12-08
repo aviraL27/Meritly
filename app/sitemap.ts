@@ -1,1 +1,1 @@
-import type {MetadataRoute} from "next";export default function sitemap():MetadataRoute.Sitemap{return [{url:new URL("/",process.env.SITE_URL||"http://localhost:3000").href}]}
+import type {MetadataRoute} from "next";import {programs} from '@/lib/program';export const dynamic='force-dynamic';export default async function sitemap():Promise<MetadataRoute.Sitemap>{const ids=await programs();return ['/',...ids.map(id=>'/event/'+id)].map(path=>({url:new URL(path,process.env.SITE_URL||'http://localhost:3000').href}))}

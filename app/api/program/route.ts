@@ -1,0 +1,1 @@
+import {publicEvent,publicIds} from "@/lib/public-event";export async function GET(req:Request){const id=new URL(req.url).searchParams.get("id");const data=id===null?await publicIds():await publicEvent(id);return Response.json(data,{status:data===null?404:200,headers:{"Cache-Control":"no-store"}})}

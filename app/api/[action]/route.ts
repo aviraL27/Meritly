@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {z} from "zod";
-import {setup,weighted,standings,criteriaFor,type Config,type Ballot} from "@/lib/domain";
+import {setup,rubric,weighted,standings,criteriaFor,type Config,type Ballot} from "@/lib/domain";
 import {db,authenticated,body,digest,equal,Fault,limited,session,token} from "@/lib/server";
 export const runtime="nodejs";
 const uuid=z.uuid();
@@ -25,7 +25,7 @@ export async function POST(req:NextRequest,ctx:{params:Promise<{action:string}>}
  await limited("groq",10,86400);
  const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal:AbortSignal.timeout(12000),headers:{Authorization:"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",max_completion_tokens:1200,response_format:{type:"json_object"},messages:[{role:"system",content:'Return JSON with name, themes (list of distinct names) and criteria (list of {name,weight} with positive integer weights totaling 100). Draft a hackathon configuration. No other text.'},{role:"user",content:prompt}]})});
  if(!response.ok)throw new Fault(503,"AI is unavailable. Use manual setup.");
- try{const json=await response.json();return reply(setup.pick({name:true,themes:true,criteria:true}).parse(JSON.parse(json.choices[0].message.content)))}catch{throw new Fault(422,"Draft needs manual setup.")}
+ try{const json=await response.json();return reply(z.object({name:z.string().trim().min(1).max(100),themes:z.array(z.string().trim().min(1).max(100)).min(1).max(32),criteria:rubric}).parse(JSON.parse(json.choices[0].message.content)))}catch{throw new Fault(422,"Draft needs manual setup.")}
  }
  if(action==="create"){
  const config=setup.parse(raw);const id=randomUUID();
@@ -40,18 +40,34 @@ export async function POST(req:NextRequest,ctx:{params:Promise<{action:string}>}
  return await sql.begin(async tx=>{
  const [event]=await tx`select config,winners from meritly.events where id=${id} for update`;
  if(!event)throw new Fault(404,"Event unavailable");const c=event.config as Config;
+ if(action==="move"||action==="replace"){
+ if(event.winners)throw new Fault(409,"Judging has closed");
+ if(action==="move"){
+ const team=c.teams.find(t=>t.name===raw.team);const panel=z.string().parse(raw.panel);
+ if(!team||!c.panels.includes(panel))throw new Fault(400,"Unknown team or panel");
+ const [review]=await tx`select 1 from meritly.ballots b join meritly.judges j on b.judge=j.id where j.event=${id} and b.team=${team.name} limit 1`;
+ if(review)throw new Fault(409,"This team already has a submitted review");team.panel=panel;
+ }else{
+ const judgeId=uuid.parse(raw.judge);const [j]=await tx`select name from meritly.judges where event=${id} and id=${judgeId} for update`;
+ if(!j)throw new Fault(404,"Judge unavailable");
+ const name=z.string().trim().min(1).max(100).parse(raw.name);const seat=c.judges.find(v=>v.name===j.name)!;seat.name=name;
+ await tx`update meritly.judges set name=${name}, token_hash=null where id=${judgeId}`;
+ }
+ const checked=setup.parse(c);await tx`update meritly.events set config=${tx.json(checked)} where id=${id}`;return reply({ok:true});
+ }
  if(action==="queue"||action==="score"){
  const s=req.cookies.get("meritly_j_"+id)?.value||"";
- const [j]=await tx`select id,name,panel from meritly.judges where event=${id} and token_hash=${digest(s)} and expires_at>now()`;
+ const [j]=await tx`select id,name,panel from meritly.judges where event=${id} and token_hash=${digest(s)} and expires_at>now() for update`;
  if(!j)throw new Fault(403,"Open your current judge invitation");
- const teams=c.teams.filter(t=>t.panel===j.panel).map(t=>({name:t.name,theme:t.theme,criteria:criteriaFor(c,t.theme)}));
+ const teams=c.teams.filter(t=>t.panel===j.panel).map(t=>({name:t.name,theme:t.theme,project:t.project,criteria:criteriaFor(c,t.theme)}));
  if(action==="queue")return reply({name:c.name,judge:j,teams,closed:!!event.winners,submitted:(await tx`select team from meritly.ballots where judge=${j.id}`).map(b=>b.team)});
  if(event.winners)throw new Fault(409,"Results are final");const team=teams.find(t=>t.name===raw.team);if(!team)throw new Fault(403,"Team outside assigned panel");
  const scores=z.array(z.number().int().min(0).max(10)).length(team.criteria.length).parse(raw.scores);weighted(team.criteria,scores);
  const note=z.string().max(1200).parse(raw.note);
- await tx`insert into meritly.ballots(judge,team,scores,note) values(${j.id},${team.name},${tx.json(scores)},${note}) on conflict(judge,team) do nothing`;
+ const saved=await tx`insert into meritly.ballots(judge,team,scores,note,submitted_by) values(${j.id},${team.name},${tx.json(scores)},${note},${j.name}) on conflict(judge,team) do nothing returning judge`;
+ if(!saved.length){const [prior]=await tx`select scores,note from meritly.ballots where judge=${j.id} and team=${team.name}`;if(prior.note!==note||JSON.stringify(prior.scores)!==JSON.stringify(scores))throw new Fault(409,'A different review is already submitted. Reload the queue.')}
  return reply({ok:true})}
- const ballots=await tx<Ballot[]>`select b.judge,b.team,b.scores,b.note from meritly.ballots b join meritly.judges j on j.id=b.judge where j.event=${id}`;
+ const ballots=await tx<Ballot[]>`select b.judge,b.team,b.scores,b.note,b.submitted_by as "submittedBy" from meritly.ballots b join meritly.judges j on j.id=b.judge where j.event=${id}`;
  const rows=standings(c,ballots);
  if(action==="dashboard")return reply({config:c,rows,ballots,judges:await tx`select id,name,panel from meritly.judges where event=${id} order by name`,winners:event.winners});
  if(action==="publish"){

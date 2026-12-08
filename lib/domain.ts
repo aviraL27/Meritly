@@ -4,9 +4,9 @@ const distinct = (s:string[]) => new Set(s.map(x=>x.toLowerCase())).size === s.l
 export const rubric = z.array(z.object({name:label,weight:z.number().int().positive().max(100)})).min(1).max(12)
 .refine(rows=>distinct(rows.map(r=>r.name)) && rows.reduce((sum,r)=>sum+r.weight,0)===100,"Use distinct criteria with weights totaling 100%");
 export const setup = z.object({
- name:label, schedule:z.string().max(250), themes:z.array(label).min(1).max(32),
+ registration:z.union([z.literal(''),z.url({protocol:/^https$/})]).default(''), name:label, schedule:z.string().max(250), themes:z.array(label).min(1).max(32),
  panels:z.array(label).min(1).max(16), criteria:rubric, overrides:z.record(z.string(),rubric).default({}),
- teams:z.array(z.object({name:label,theme:label,panel:label,members:z.string().max(1000).default("")})).min(1).max(500),
+ teams:z.array(z.object({name:label,theme:label,panel:label,project:z.union([z.literal(""),z.url({protocol:/^https$/})]).default(""),members:z.string().max(1000).default("")})).min(1).max(500),
  judges:z.array(z.object({name:label,panel:label})).min(1).max(100)
 }).superRefine((c,ctx)=>{
  function check(ok:boolean,msg:string){if(!ok)ctx.addIssue({code:"custom",message:msg})}
@@ -17,7 +17,7 @@ export const setup = z.object({
  check(Object.keys(c.overrides).every(k=>c.themes.includes(k)),"Unknown rubric theme");
 });
 export type Config=z.infer<typeof setup>;
-export type Ballot={judge:string;team:string;scores:number[];note:string};
+export type Ballot={submittedBy?:string;judge:string;team:string;scores:number[];note:string};
 export const defaultCriteria=[{name:"Technical execution",weight:40},{name:"Innovation",weight:30},{name:"Impact",weight:20},{name:"Presentation",weight:10}];
 export function criteriaFor(c:Config,theme:string){return Object.hasOwn(c.overrides,theme)?c.overrides[theme]:c.criteria}
 export function weighted(weights:{weight:number}[],scores:number[]){

@@ -10,4 +10,10 @@ create table if not exists meritly.ballots (
  judge uuid not null references meritly.judges(id), team text not null, scores jsonb not null, note text not null, submitted_at timestamptz not null default now(), primary key(judge,team)
 );
 create table if not exists meritly.limits (bucket text primary key, count integer not null, until_at timestamptz not null);
+alter table meritly.ballots add column if not exists submitted_by text;
+update meritly.ballots b set submitted_by=j.name from meritly.judges j where b.judge=j.id and b.submitted_by is null;
+alter table meritly.events enable row level security;
+alter table meritly.judges enable row level security;
+alter table meritly.ballots enable row level security;
+alter table meritly.limits enable row level security;
 revoke all on all tables in schema meritly from public;
