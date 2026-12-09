@@ -34,4 +34,4 @@ This pilot uses one organizer account for the deployment. Run a venue rehearsal 
 
 ## Visual references
 
-The public site uses warm paper, green type and orange accents, with an illustrated scorecard and quieter work surfaces for judging. The landing illustration uses Aceternity UIâ€™s Dotted Glow Background. Navigation hover underlines follow Skiper UIâ€™s animated link pattern.
+Meritly uses the background, text color and Source Serif 4 display face sampled from [Contra Labs](https://contralabs.com/), the neutral surfaces of [Cofounder](https://cofounder.co/) and the action blue and Diatype/Arial body stack of [Telli](https://www.telli.com/). Source Serif 4 ships locally through Fontsource. Diatype uses a locally available installation or Arial. The interactive sample uses [Aceternity's Dotted Glow Background](https://ui.aceternity.com/components/dotted-glow-background) and navigation uses the [Skiper40 animated link](https://skiper-ui.com/r/skiper40.json) underline treatment.
